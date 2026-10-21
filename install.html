@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en" data-ui="sheet" data-mode="install" data-scale="auto">
+<html lang="en" data-ui="sheet" data-mode="install" data-scale="auto" data-inspect="new">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -7,9 +7,10 @@
   <meta name="robots" content="noindex">
   <meta name="theme-color" content="#0018ff">
   <link rel="stylesheet" href="vendor/fonts/fragment-mono.css">
-  <link rel="stylesheet" href="css/rcft.css?v=43">
-  <link rel="stylesheet" href="css/ui.css?v=43">
-  <link rel="stylesheet" href="css/install.css?v=43">
+  <link rel="stylesheet" href="css/rcft.css?v=44">
+  <link rel="stylesheet" href="css/ui.css?v=44">
+  <link rel="stylesheet" href="css/inspect.css?v=44">
+  <link rel="stylesheet" href="css/install.css?v=44">
 </head>
 <!--
   Instalação (abre-se através de installation.html), no sistema da folha de mapa.
@@ -17,6 +18,8 @@
     à esquerda: a cartouche do site (título, totais e legenda), sem texto nem botão
     à direita:  últimas entradas, próxima entrada e QR
   Escala automática pelo lado menor do ecrã (data-scale="auto"; ?scale=1.5 fixa um valor).
+  Quando chega uma palavra nova, o mapa foca-se nela durante uns segundos, com a
+  ficha ao lado (data-inspect="new"; js/sketch.js).
 -->
 <body class="map">
   <div id="stage" aria-hidden="true"></div>
@@ -56,14 +59,20 @@
     </div>
   </aside>
 
+  <!-- Ficha de uma palavra: aparece durante uns segundos quando chega uma palavra nova. -->
+  <aside id="w-card" class="w-card i-block" aria-live="polite" hidden>
+    <div class="r-head w-head"><span class="w-word"></span><button class="w-close" type="button" aria-label="Close" hidden><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 1L9 9M9 1L1 9"/></svg></button></div>
+    <div class="w-body"></div>
+  </aside>
+
   <pre id="debug" hidden></pre>
 
-  <script>window.RCFT_VERSION = 43; window.RCFT_MODE = "install";</script>
-  <script src="js/config.js?v=43"></script>
-  <script src="js/data.js?v=43"></script>
+  <script>window.RCFT_VERSION = 44; window.RCFT_MODE = "install";</script>
+  <script src="js/config.js?v=44"></script>
+  <script src="js/data.js?v=44"></script>
   <script src="vendor/p5-1.9.0.min.js"></script>
   <script src="vendor/qrcode-generator-1.4.4.js"></script>
-  <script src="js/ui.js?v=43"></script>
-  <script src="js/sketch.js?v=43"></script>
+  <script src="js/ui.js?v=44"></script>
+  <script src="js/sketch.js?v=44"></script>
 </body>
 </html>

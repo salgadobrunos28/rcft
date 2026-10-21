@@ -79,8 +79,11 @@
 
   // Clicar numa palavra (só no site, e só com data-inspect na página).
   const INSPECT = MODE === "web" && document.documentElement.hasAttribute("data-inspect");
-  // Na instalação (sem rato), com data-inspect="auto", o próprio sistema inspeciona.
-  const AUTO = MODE === "install" && document.documentElement.dataset.inspect === "auto";
+  // Na instalação (sem rato), o próprio sistema inspeciona: com data-inspect="new"
+  // só a palavra que acaba de chegar; com data-inspect="auto" também percorre o
+  // arquivo de tempos a tempos (pré-visualização, preview-install.html).
+  const AUTO = MODE === "install" && ["auto", "new"].includes(document.documentElement.dataset.inspect);
+  const AUTO_CYCLE = AUTO && document.documentElement.dataset.inspect === "auto";
   let selected = null;
   let selEdges = null;   // { mineSame, mineDiff, restSame, restDiff }
   let paused = false;
@@ -1005,12 +1008,14 @@
     // ---------- Inspeção automática (instalação) ----------
 
     /*
-      Na instalação não há rato: com data-inspect="auto" o sistema escolhe uma
-      palavra de AUTO_EVERY em AUTO_EVERY segundos e mostra-a durante AUTO_HOLD
-      segundos, como um clique no site (palavra parada, ligações destacadas,
-      ficha ao lado). Percorre as entradas da mais antiga para a mais recente,
-      como quem lê o arquivo. Uma palavra nova é inspecionada logo que chega,
-      durante AUTO_NEW_HOLD segundos. ?every= e ?hold= (segundos) mudam os tempos.
+      Na instalação não há rato. Uma palavra nova é inspecionada logo que chega,
+      durante AUTO_NEW_HOLD segundos, como um clique no site (palavra parada,
+      ligações destacadas, as outras esbatidas, ficha ao lado), e depois o mapa
+      volta ao normal (data-inspect="new", a instalação publicada).
+      Com data-inspect="auto" o sistema também escolhe uma palavra de AUTO_EVERY
+      em AUTO_EVERY segundos e mostra-a durante AUTO_HOLD segundos, das entradas
+      mais antigas para as mais recentes, como quem lê o arquivo.
+      ?every= e ?hold= (segundos) mudam os tempos.
     */
     const AUTO_EVERY = (parseFloat(params.get("every")) || 40) * 1000;
     const AUTO_HOLD = (parseFloat(params.get("hold")) || 8) * 1000;
@@ -1025,7 +1030,7 @@
         select(null);
         autoNext = now + AUTO_EVERY;
       }
-      if (!selected && now >= autoNext) {
+      if (AUTO_CYCLE && !selected && now >= autoNext) {
         const list = nodes.slice().sort((a, b) => (a.first || 0) - (b.first || 0));
         // Salta as palavras que estão por baixo dos blocos de texto (mal se veem).
         let pick = null;
