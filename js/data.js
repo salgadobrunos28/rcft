@@ -197,7 +197,8 @@
       ?scale=auto, ou      proporcional ao lado menor do ecrã (720 px = 1; 1080 px = 1.5),
       data-scale="auto"    nunca abaixo de 1. Num televisor com a mesma diagonal, a peça
                            fica com o mesmo tamanho físico seja Full HD ou HD; um ecrã
-                           ao alto usa a largura.
+                           ao alto usa a largura. Multiplicado por INSTALL_SIZE
+                           (js/config.js) para ajustar o tamanho no local.
     Sem nada, 1.
   */
   function scaleIsAuto() {
@@ -211,7 +212,9 @@
     if (!scaleIsAuto()) return 1;
     const side = Math.min(window.innerWidth, window.innerHeight);
     if (!(side > 0)) return 1;   // iframe ainda sem tamanho: recalcula no resize
-    return Math.min(3, Math.max(1, Math.round(side / 720 * 100) / 100));
+    const size = Number(C && C.INSTALL_SIZE) > 0 ? Number(C.INSTALL_SIZE) : 1;
+    const auto = Math.min(3, Math.max(1, side / 720)) * size;
+    return Math.min(4, Math.max(0.5, Math.round(auto * 100) / 100));
   }
 
   // Disposição de telemóvel: no site abaixo de 768 px; na instalação só abaixo

@@ -44,5 +44,11 @@ window.RCFT_CONFIG = {
   CONTRIBUTE_PAGE: "https://rcft.cargo.site/contribute",
 
   // Aspeto do QR code: "inverted" (branco sobre o azul) ou "light" (preto sobre branco).
-  QR_STYLE: "inverted"
+  QR_STYLE: "inverted",
+
+  // Tamanho do desenho na instalação (texto, palavras, linhas, moldura e QR),
+  // multiplicado pela escala automática: 1 é o tamanho de origem, 0.8 é 80%.
+  // Muda o ecrã da instalação sem mexer no Raspberry Pi (recarrega sozinho).
+  // ?scale= no endereço tem prioridade.
+  INSTALL_SIZE: 0.7
 };
