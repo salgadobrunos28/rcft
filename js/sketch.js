@@ -141,35 +141,59 @@
         this.yoff += NOISE_STEP * dt;
         if (this.f > 1) this.phase += 0.03 * this.f * dt;
       }
+    }
 
-      display(now) {
-        if (this.highlight) { this.bornAt = now; this.highlight = false; }
-        const r = this.radius();
-        // Com uma palavra escolhida, as outras ficam esbatidas.
-        const a = selected && selected !== this ? 120 : 255;
-        p.stroke(255, a);
-        p.noFill();
-        p.ellipse(this.x, this.y, r, r);
-        if (selected === this) {
-          p.stroke(255);
-          p.ellipse(this.x, this.y, r + 22 * SCALE, r + 22 * SCALE);
+    /*
+      Palavras: os círculos e as etiquetas desenhados diretamente no canvas 2D,
+      sem as chamadas do p5 por palavra (cor, tamanho de letra, push/pop), que
+      com 100 palavras ocupavam quase metade do tempo de cada fotograma.
+      Os círculos têm 1 px, ou 0.7 com uma palavra escolhida: é o que o site
+      mostra desde que desenha as linhas em WebGL (no desenho traço a traço
+      ficavam com a espessura das linhas, 0.3, e quase desapareciam no meio de
+      tantas ligações). Tudo é branco, por isso desenhar primeiro todos os
+      círculos e depois todas as etiquetas dá a mesma imagem.
+    */
+    const TAU = Math.PI * 2;
+    function strokeCircle(ctx, x, y, d) {
+      ctx.beginPath();
+      ctx.arc(x, y, d / 2, 0, TAU);
+      ctx.stroke();
+    }
+
+    function drawNodes(now) {
+      const ctx = p.drawingContext;
+      ctx.setLineDash([]);
+      ctx.lineWidth = selected ? 0.7 * SCALE : 1;
+      const DIM = "rgba(255,255,255," + (120 / 255) + ")";
+
+      for (const n of nodes) {
+        if (n.highlight) { n.bornAt = now; n.highlight = false; }
+        const r = n.radius();
+        ctx.strokeStyle = selected && selected !== n ? DIM : "#ffffff";
+        strokeCircle(ctx, n.x, n.y, r);
+        if (selected === n) {
+          ctx.strokeStyle = "#ffffff";
+          strokeCircle(ctx, n.x, n.y, r + 22 * SCALE);
         }
-
-        if (this.bornAt !== null) {
-          const t = (now - this.bornAt) / NEW_RING_MS;
+        if (n.bornAt !== null) {
+          const t = (now - n.bornAt) / NEW_RING_MS;
           if (t >= 1) {
-            this.bornAt = null;
+            n.bornAt = null;
           } else {
             const e = 1 - Math.pow(1 - t, 3);
-            p.stroke(255, 255 * (1 - t));
-            p.ellipse(this.x, this.y, r + 48 * SCALE * e, r + 48 * SCALE * e);
+            ctx.strokeStyle = "rgba(255,255,255," + (1 - t) + ")";
+            strokeCircle(ctx, n.x, n.y, r + 48 * SCALE * e);
           }
         }
+      }
 
-        p.fill(255, a);
-        p.noStroke();
-        p.textSize(labelSize);
-        p.text(this.label, this.x, this.y - LABEL_OFFSET);
+      // Etiquetas: o tamanho de letra do p5 aplicado uma vez (mesma fonte).
+      p.textSize(labelSize);
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      for (const n of nodes) {
+        ctx.fillStyle = selected && selected !== n ? DIM : "#ffffff";
+        ctx.fillText(n.label, n.x, n.y - LABEL_OFFSET);
       }
     }
 
@@ -1198,10 +1222,8 @@
       countFrame();
       autoInspect(now);
       const dt = Math.min(4, Math.max(0, p.deltaTime / (1000 / 60)));
-      for (const n of nodes) {
-        if (!paused && n !== selected) n.update(dt);
-        n.display(now);
-      }
+      if (!paused) for (const n of nodes) if (n !== selected) n.update(dt);
+      drawNodes(now);
       drawFlash(now);
       updateCoords(false);
     }
