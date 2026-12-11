@@ -451,21 +451,36 @@
                     vezes mais rápida; com aceleração, um caminho com pedaços
                     espalhados pelo ecrã inteiro é rasterizado inteiro e o desenho
                     cai para poucos fps (medido: cerca de 4 fps num Mac).
-      Começa em "segments". Se o aparelho não passar de EDGE_PROBE_FPS, o sketch
-      mede as outras formas, por esta ordem, durante uns segundos cada; fica com a
-      primeira que passe, ou com a mais rápida. Volta a medir quando o número de
-      palavras cresce um quarto. ?edges=segments, ?edges=gl ou ?edges=batched fixa
-      uma delas. O tracejado nativo (setLineDash) não é usado.
+      Ordem: se o browser tem WebGL pela placa gráfica, começa em "gl", que
+      aguenta milhares de ligações (o grafo é completo: 400 palavras dão quase
+      80 000 linhas); sem placa gráfica (WebGL por software, como SwiftShader ou
+      llvmpipe), começa em "batched". Se a forma escolhida não passar de
+      EDGE_PROBE_FPS, o sketch mede as outras, uma de cada vez, durante uns
+      segundos; fica com a primeira que passe, ou com a mais rápida. Dois
+      fotogramas seguidos de mais de um segundo bastam para passar à seguinte.
+      Volta a medir quando o número de palavras cresce um quarto.
+      ?edges=segments, ?edges=gl ou ?edges=batched fixa uma delas. O tracejado
+      nativo (setLineDash) não é usado.
     */
     const EDGE_BATCH = 1000;
     const EDGE_PROBE_FPS = 30;
-    const EDGE_ORDER = ["segments", "gl", "batched"];
+    const EDGE_MODES = ["segments", "gl", "batched"];
     const EDGE_PARAM = params.get("edges");
-    let edgeMode = EDGE_ORDER.includes(EDGE_PARAM) ? EDGE_PARAM : "segments";
-    const probe = EDGE_ORDER.includes(EDGE_PARAM) ? null : { ms: 0, mt: 0, frames: 0, fps: {}, words: 0, done: false };
+    const EDGE_FIXED = EDGE_MODES.includes(EDGE_PARAM);
+    let edgeMode = EDGE_FIXED ? EDGE_PARAM : "segments";
+    let edgeOrder = EDGE_MODES;
+    const probe = EDGE_FIXED ? null : { ms: 0, mt: 0, frames: 0, slow: 0, fps: {}, words: 0, done: false };
 
     function edgeModeAvailable(m) {
       return m !== "gl" || !!getEdgeGL();
+    }
+
+    // Chamada no setup, com o #stage já na página.
+    function chooseEdgeOrder() {
+      if (EDGE_FIXED || C.EDGES !== "network") return;
+      const g = getEdgeGL();
+      edgeOrder = g && !g.software ? ["gl", "segments", "batched"] : ["batched", "segments", "gl"];
+      edgeMode = edgeOrder.find(edgeModeAvailable);
     }
 
     function probeEdges(dtMs) {
@@ -473,25 +488,35 @@
       if (probe.done) {
         if (nodes.length < probe.words * 1.25) return;
         // Volta a medir a partir da forma escolhida: se ainda passar, o ecrã
-        // não chega a abrandar (no Pi, "segments" fica abaixo dos 10 fps).
-        Object.assign(probe, { ms: 0, mt: 0, frames: 0, fps: {}, done: false });
+        // não chega a abrandar.
+        Object.assign(probe, { ms: 0, mt: 0, frames: 0, slow: 0, fps: {}, done: false });
       }
-      if (document.hidden || paused || dtMs > 1000) { probe.ms = probe.mt = probe.frames = 0; return; }
-      probe.ms += dtMs;
-      if (probe.ms < 600) return;          // aquecimento de cada forma, não conta
-      probe.mt += dtMs;
-      probe.frames++;
-      if (probe.mt < 2500) return;
-      const fps = probe.frames / (probe.mt / 1000);
-      probe.fps[edgeMode] = Math.round(fps);
-      probe.ms = probe.mt = probe.frames = 0;
+      if (document.hidden || paused) { probe.ms = probe.mt = probe.frames = probe.slow = 0; return; }
+      let fps;
+      if (dtMs > 1000) {
+        // Um fotograma de mais de um segundo pode ser um soluço; dois seguidos
+        // querem dizer que esta forma não aguenta tantas linhas.
+        if (++probe.slow < 2) return;
+        fps = 1000 / dtMs;
+      } else {
+        probe.slow = 0;
+        probe.ms += dtMs;
+        if (probe.ms < 600) return;          // aquecimento de cada forma, não conta
+        probe.mt += dtMs;
+        probe.frames++;
+        if (probe.mt < 2500) return;
+        fps = probe.frames / (probe.mt / 1000);
+      }
+      probe.fps[edgeMode] = Math.round(fps * 10) / 10;
+      probe.ms = probe.mt = probe.frames = probe.slow = 0;
       if (fps < EDGE_PROBE_FPS) {
-        const next = EDGE_ORDER.find(m => !(m in probe.fps) && edgeModeAvailable(m));
+        const next = edgeOrder.find(m => !(m in probe.fps) && edgeModeAvailable(m));
         if (next) { edgeMode = next; return; }
-        // Nenhuma passa: a mais rápida (com "segments" se a diferença for pequena).
+        // Nenhuma passa: a mais rápida (com a primeira da ordem se a diferença for pequena).
         let best = edgeMode;
         for (const m in probe.fps) if (probe.fps[m] > probe.fps[best]) best = m;
-        if ("segments" in probe.fps && probe.fps[best] <= probe.fps.segments * 1.1) best = "segments";
+        const first = edgeOrder[0];
+        if (first in probe.fps && probe.fps[best] <= probe.fps[first] * 1.1) best = first;
         edgeMode = best;
       }
       probe.done = true;
@@ -554,6 +579,7 @@
       // SwiftShader ou llvmpipe quer dizer WebGL por software, lento).
       const info = gl.getExtension("WEBGL_debug_renderer_info");
       const renderer = String(gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER) || "?");
+      const software = /swiftshader|llvmpipe|softpipe|software/i.test(renderer);
 
       const VS = `
         attribute vec3 a_p;
@@ -606,6 +632,7 @@
       const api = {
         cv,
         renderer,
+        software,
         lost: false,
         show(on) {
           const d = on ? "" : "none";
@@ -855,6 +882,12 @@
         fpsT0 = t;
       }
     }
+    // Tempo do código de cada fotograma (sem o que a placa gráfica faz depois),
+    // média móvel: diz se o limite está no processador ou no desenho.
+    let jsMs = 0;
+    function jsLine() {
+      return `${jsMs.toFixed(1)} ms per frame`;
+    }
     function fpsLine() {
       if (!fpsHist.length) return "...";
       const last = fpsHist.slice(-2);
@@ -877,6 +910,7 @@
         `last sync  ${t}`,
         `error      ${lastError || "-"}`,
         `fps        ${fpsLine()}`,
+        `code       ${jsLine()}`,
         `screen     ${window.innerWidth}x${window.innerHeight}  density ${p.pixelDensity()}`,
         `webgl      ${C.EDGES !== "network" ? "-" : getEdgeGL() ? getEdgeGL().renderer : "unavailable"}`,
         `version    ${window.RCFT_VERSION || "-"}`
@@ -1064,6 +1098,7 @@
       const c = p.createCanvas(Math.max(1, window.innerWidth), Math.max(1, window.innerHeight));
       c.parent("stage");
       setupInspect(c.elt);
+      chooseEdgeOrder();
       // Dentro de um iframe (Cargo, ou a pré-visualização em embed.html na página
       // do projeto): só desenha enquanto está visível no ecrã, para não pesar a
       // página que o recebe. Num iframe que ocupa a janela inteira não muda nada.
@@ -1083,7 +1118,7 @@
       if (params.get("debug") === "1") window.RCFT_NODES = () => nodes.map(n => ({ word: n.label, x: n.x, y: n.y, f: n.f }));
       // Para testes: muda a forma de desenhar as arestas e para a sonda.
       if (params.get("debug") === "1") window.RCFT_EDGES = m => {
-        if (EDGE_ORDER.includes(m) && edgeModeAvailable(m)) edgeMode = m;
+        if (EDGE_MODES.includes(m) && edgeModeAvailable(m)) edgeMode = m;
         if (probe) { probe.done = true; probe.words = Infinity; }
         return edgeMode;
       };
@@ -1135,6 +1170,11 @@
     };
 
     p.draw = () => {
+      const t0 = performance.now();
+      try { frame(); } finally { jsMs += (performance.now() - t0 - jsMs) * 0.1; }
+    };
+
+    function frame() {
       // Salvaguarda: se o tamanho mudou sem evento de resize (iframes), ajusta.
       if (p.width !== Math.max(1, window.innerWidth) || p.height !== Math.max(1, window.innerHeight)) {
         p.windowResized();
@@ -1164,7 +1204,7 @@
       }
       drawFlash(now);
       updateCoords(false);
-    };
+    }
 
     p.keyPressed = () => {
       // Não reage às teclas enquanto se escreve num campo (formulário).
